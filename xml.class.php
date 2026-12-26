@@ -18,8 +18,24 @@ class XML{
 
 	public static function Generation ($domaine, $ressource = 0) {
 
+		$areaId = filter_var($domaine, FILTER_VALIDATE_INT);
+		if ($areaId === false || $areaId < 1)
+			return false;
+
+		$exportDir = dirname(__DIR__, 3).DIRECTORY_SEPARATOR."export";
+		if (!is_dir($exportDir) && !@mkdir($exportDir, 0755, true) && !is_dir($exportDir))
+		{
+			error_log("XML export failed: unable to create directory ".$exportDir);
+			return false;
+		}
+
 		$temp = time();
-		$result = grr_sql_query("SELECT * FROM ".TABLE_PREFIX."_entry WHERE end_time > '{$temp}';");
+		$result = grr_sql_query("SELECT * FROM ".TABLE_PREFIX."_entry WHERE end_time > ?;", "i", array($temp));
+		if (!$result)
+		{
+			error_log("XML export failed: unable to query reservations");
+			return false;
+		}
 		
 		$export = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n"; 
 		$export.="<versionModule>1.0</versionModule>";
@@ -28,10 +44,20 @@ class XML{
 		while($row = mysqli_fetch_array($result)){
 		
 		
-			$beneficiaire = grr_sql_query("SELECT * FROM ".TABLE_PREFIX."_utilisateurs WHERE login = '".$row['beneficiaire']."';");
+			$beneficiaire = grr_sql_query("SELECT * FROM ".TABLE_PREFIX."_utilisateurs WHERE login = ?;", "s", array($row['beneficiaire']));
+			if (!$beneficiaire)
+			{
+				error_log("XML export failed: unable to query reservation beneficiary");
+				return false;
+			}
 			$beneficiaire = mysqli_fetch_array($beneficiaire);
 		
-			$salle = grr_sql_query("SELECT * FROM ".TABLE_PREFIX."_room WHERE id = '".$row['room_id']."' LIMIT 1;");
+			$salle = grr_sql_query("SELECT * FROM ".TABLE_PREFIX."_room WHERE id = ? LIMIT 1;", "i", array((int) $row['room_id']));
+			if (!$salle)
+			{
+				error_log("XML export failed: unable to query reservation room");
+				return false;
+			}
 			$salle = mysqli_fetch_array($salle);
 		
 				$export.="<RESERVATION>";
@@ -57,14 +83,16 @@ class XML{
 		
 		//file_put_contents("export.xml", $export);
 		//echo "<a href='export.xml' target='_blank'>Export database as XML</a>";
-		
-		$txt_file = "./export/export".TABLE_PREFIX.".xml";
-		
-		$create_xml = fopen($txt_file,"w"); 
-		
-		fwrite($create_xml, $export);
-		
-		fclose ($create_xml);
+		$cleFichier = hash('ripemd128',TABLE_PREFIX.Settings::get("tokenprivee"));
+
+		$txt_file = $exportDir.DIRECTORY_SEPARATOR."export".TABLE_PREFIX.$cleFichier.".xml";
+		if (file_put_contents($txt_file, $export, LOCK_EX) === false)
+		{
+			error_log("XML export failed: unable to write file ".$txt_file);
+			return false;
+		}
+
+		return true;
 	}
 
 
