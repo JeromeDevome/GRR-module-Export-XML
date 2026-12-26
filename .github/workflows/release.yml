@@ -18,7 +18,19 @@ jobs:
       - name: Create module archive
         shell: pwsh
         run: |
-          Compress-Archive -Path devome__export_xml -DestinationPath devome__export_xml.zip -Force
+          $staging = Join-Path $env:TEMP "devome__export_xml"
+          Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item $staging -ItemType Directory | Out-Null
+
+          $moduleFiles = Get-ChildItem devome__export_xml -Force -ErrorAction SilentlyContinue
+          if ($moduleFiles) {
+            Copy-Item devome__export_xml\* $staging -Recurse -Force
+          } else {
+            Copy-Item *.php $staging -Force
+            Copy-Item README.md, LICENSE $staging -Force -ErrorAction SilentlyContinue
+          }
+
+          Compress-Archive -Path $staging -DestinationPath (Join-Path $PWD "devome__export_xml.zip") -Force
 
       - name: Set release name and upload archive
         env:
