@@ -1,6 +1,8 @@
 name: Create module release
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
 
@@ -39,7 +41,16 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         shell: pwsh
         run: |
-          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" `
+          $releaseId = $env:RELEASE_ID
+          $releaseTag = $env:RELEASE_TAG
+
+          if (-not $releaseId) {
+            $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+            $releaseId = $release.id
+            $releaseTag = $release.tag_name
+          }
+
+          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$releaseId" `
             --field name="devome__export_xml"
 
-          gh release upload "$env:RELEASE_TAG" devome__export_xml.zip --clobber
+          gh release upload "$releaseTag" devome__export_xml.zip --clobber
