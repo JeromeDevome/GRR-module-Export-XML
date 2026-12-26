@@ -15,12 +15,25 @@
 
 class XML{
 
+	/* Echappe les caracteres speciaux (& < >) pour que le fichier XML soit valide */
+	private static function Texte($s) {
+		return htmlspecialchars((string) $s, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
+	}
+
 
 	public static function Generation ($domaine, $ressource = 0) {
 
 		$areaId = filter_var($domaine, FILTER_VALIDATE_INT);
 		if ($areaId === false || $areaId < 1)
 			return false;
+
+		// Sans jeton prive, le nom du fichier serait devinable
+		$token = (string) Settings::get("tokenprivee");
+		if ($token == '')
+		{
+			error_log("XML export failed: tokenprivee is empty");
+			return false;
+		}
 
 		$exportDir = dirname(__DIR__, 3).DIRECTORY_SEPARATOR."export";
 		if (!is_dir($exportDir) && !@mkdir($exportDir, 0755, true) && !is_dir($exportDir))
@@ -38,8 +51,8 @@ class XML{
 		}
 		
 		$export = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n"; 
-		$export.="<versionModule>1.0</versionModule>";
 		$export.="<RESERVATIONS>";
+		$export.="<versionModule>1.0</versionModule>";
 		
 		while($row = mysqli_fetch_array($result)){
 		
@@ -63,16 +76,16 @@ class XML{
 				$export.="<RESERVATION>";
 		
 					$groupe = $row['beneficiaire'];
-					$nom = $beneficiaire['nom'];
-					$prenom = $beneficiaire['prenom'];
+					$nom = $beneficiaire['nom'] ?? '';
+					$prenom = $beneficiaire['prenom'] ?? '';
 					$arrive = date('d/m/Y', $row['start_time']).' '.date('H:i', $row['start_time']);
 					$depart = date('d/m/Y', $row['end_time']).' '.date('H:i', $row['end_time']);
 		
-					$export.="<groupe>{$groupe}</groupe>";
-					$export.="<ressource>{$salle['room_name']}</ressource>";
-					$export.="<description>{$row['description']}</description>";
-					$export.="<nom>{$nom}</nom>";
-					$export.="<prenom>{$prenom}</prenom>";
+					$export.="<groupe>".self::Texte($groupe)."</groupe>";
+					$export.="<ressource>".self::Texte($salle['room_name'] ?? '')."</ressource>";
+					$export.="<description>".self::Texte($row['description'])."</description>";
+					$export.="<nom>".self::Texte($nom)."</nom>";
+					$export.="<prenom>".self::Texte($prenom)."</prenom>";
 					$export.="<arrivee>{$arrive}</arrivee>";
 					$export.="<depart>{$depart}</depart>";
 		
@@ -83,7 +96,7 @@ class XML{
 		
 		//file_put_contents("export.xml", $export);
 		//echo "<a href='export.xml' target='_blank'>Export database as XML</a>";
-		$cleFichier = hash('ripemd128',TABLE_PREFIX.Settings::get("tokenprivee"));
+		$cleFichier = hash('ripemd128',TABLE_PREFIX.$token);
 
 		$txt_file = $exportDir.DIRECTORY_SEPARATOR."export".TABLE_PREFIX.$cleFichier.".xml";
 		if (file_put_contents($txt_file, $export, LOCK_EX) === false)
