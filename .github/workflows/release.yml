@@ -1,0 +1,33 @@
+name: Create module release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create module archive
+        shell: pwsh
+        run: |
+          Compress-Archive -Path devome__export_xml -DestinationPath devome__export_xml.zip -Force
+
+      - name: Set release name and upload archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: pwsh
+        run: |
+          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" `
+            --field name="devome__export_xml"
+
+          gh release upload "$env:RELEASE_TAG" devome__export_xml.zip --clobber
